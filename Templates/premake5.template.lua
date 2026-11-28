@@ -67,6 +67,82 @@ project "EngineSource"
 		enginePath .. "Engine/Vendor/stduuid"
 	}
 
+local function browseProject(name, rootDir, opts)
+	opts = opts or {}
+
+	project(name)
+		language "C++"
+		cppdialect "C++20"
+		excludefrombuild "On"
+
+		filter "system:windows"
+			kind "StaticLib"
+		filter {}
+
+		filter "system:not windows"
+			kind "None"
+		filter {}
+
+		files {
+			enginePath .. rootDir .. "/Source/Public/**.h",
+			enginePath .. rootDir .. "/Source/Private/**.h",
+			enginePath .. rootDir .. "/Source/Private/**.cpp"
+		}
+
+		local includes = {
+			enginePath .. rootDir .. "/Source/Public",
+			enginePath .. rootDir .. "/Source/Private",
+			enginePath .. "Engine/Source/Public",
+			enginePath .. "Engine/Vendor/glm",
+			enginePath .. "Engine/Vendor/stb",
+			enginePath .. "Engine/Vendor/stduuid"
+		}
+		for _, dir in ipairs(opts.includes or {}) do
+			table.insert(includes, enginePath .. dir)
+		end
+		includedirs(includes)
+
+		if opts.defines then
+			defines(opts.defines)
+		end
+end
+
+local vk = "Backends/Libraries/VulkanRenderer"
+local glfw = "Backends/Libraries/GlfwPlatform"
+
+group "Nightbird/Backends"
+
+	browseProject("VulkanRendererSource", vk, {
+		defines = { "VK_NO_PROTOTYPES", "VMA_DYNAMIC_VULKAN_FUNCTIONS" },
+		includes = {
+			vk .. "/Vendor/vulkan-headers/include",
+			vk .. "/Vendor/volk",
+			vk .. "/Vendor/vma"
+		}
+	})
+
+	browseProject("GlfwPlatformSource", glfw, {
+		includes = {
+			glfw .. "/Vendor/glfw/include",
+			glfw .. "/Vendor/miniaudio"
+		}
+	})
+
+	browseProject("GlfwVulkanBackendSource", "Backends/GlfwVulkanBackend", {
+		defines = { "VK_NO_PROTOTYPES", "VMA_DYNAMIC_VULKAN_FUNCTIONS", "GLFW_INCLUDE_VULKAN" },
+		includes = {
+			glfw .. "/Source/Public",
+			glfw .. "/Vendor/glfw/include",
+			glfw .. "/Vendor/miniaudio",
+			vk .. "/Source/Public",
+			vk .. "/Vendor/vulkan-headers/include",
+			vk .. "/Vendor/volk",
+			vk .. "/Vendor/vma"
+		}
+	})
+
+group ""
+
 project "Editor"
 	kind "None"
 

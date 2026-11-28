@@ -16,7 +16,7 @@ namespace Nightbird::App
 			return result;
 
 		RunMainLoop();
-		
+		Shutdown();
 		return 0;
 	}
 
@@ -89,6 +89,12 @@ namespace Nightbird::App
 			m_Renderer->SubmitScene(m_Engine->GetScene(), *m_Engine->GetScene().GetActiveCamera());
 		m_Renderer->DrawScene(surface);
 		m_Renderer->EndFrame(surface);
+	}
+
+	void Application::Shutdown()
+	{
+		m_Renderer->Shutdown();
+		m_Platform->Shutdown();
 	}
 
 	float Application::ComputeDeltaTime()

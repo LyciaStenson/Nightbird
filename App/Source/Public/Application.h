@@ -22,6 +22,7 @@ namespace Nightbird::App
 		int LoadProject();
 		void RunMainLoop();
 		void Render();
+		void Shutdown();
 		
 		float ComputeDeltaTime();
 		
