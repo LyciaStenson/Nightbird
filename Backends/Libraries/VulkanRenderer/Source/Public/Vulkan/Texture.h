@@ -6,6 +6,7 @@
 
 namespace Nightbird::Core
 {
+	enum class TextureFormat : uint32_t;
 	class Texture;
 	class Cubemap;
 }
@@ -48,8 +49,8 @@ namespace Nightbird::Vulkan
 
 		Device* m_Device = nullptr;
 
-		void CreateFromTexture(const uint8_t* data, uint32_t width, uint32_t height, bool sRGB);
-		void CreateFromCubemap(const uint8_t* data, uint32_t faceSize, bool sRGB);
+		void CreateFromTexture(const uint8_t* data, uint32_t width, uint32_t height, Core::TextureFormat format, bool sRGB);
+		void CreateFromCubemap(const uint8_t* data, uint32_t faceSize, Core::TextureFormat format, bool sRGB);
 		void CreateSampler(VkSamplerAddressMode addressMode = VK_SAMPLER_ADDRESS_MODE_REPEAT);
 	};
 }

@@ -4,8 +4,8 @@ NB_REFLECT_NO_FIELDS(Nightbird::Core::Cubemap, NB_NO_PARENT, NB_NO_FACTORY)
 
 namespace Nightbird::Core
 {
-	Cubemap::Cubemap(uint32_t faceSize, std::vector<uint8_t> data)
-		: m_FaceSize(faceSize), m_Data(std::move(data))
+	Cubemap::Cubemap(uint32_t faceSize, TextureFormat format, std::vector<uint8_t> data)
+		: m_FaceSize(faceSize), m_Format(format), m_Data(std::move(data))
 	{
 
 	}
@@ -13,6 +13,11 @@ namespace Nightbird::Core
 	uint32_t Cubemap::GetFaceSize() const
 	{
 		return m_FaceSize;
+	}
+
+	TextureFormat Cubemap::GetFormat() const
+	{
+		return m_Format;
 	}
 
 	const std::vector<uint8_t>& Cubemap::GetData() const

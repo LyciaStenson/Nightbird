@@ -127,7 +127,7 @@ namespace Nightbird::Editor
 		}
 
 		result.uuid = assetInfo.uuid;
-		result.cubemap = std::make_shared<Core::Cubemap>(faceSize, std::move(data));
+		result.cubemap = std::make_shared<Core::Cubemap>(faceSize, Core::TextureFormat::RGBA32F, std::move(data));
 
 		return result;
 	}

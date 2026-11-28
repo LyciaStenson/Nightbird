@@ -1,17 +1,14 @@
 #pragma once
 
 #include "Core/Api.h"
+#include "Core/TextureFormat.h"
 
 #include <cstdint>
 #include <vector>
 
 namespace Nightbird::Core
 {
-	enum class TextureFormat : uint32_t
-	{
-		RGBA8 = 0,
-		T3X = 1
-	};
+	enum class TextureFormat : uint32_t;
 
 	class NB_API Texture
 	{

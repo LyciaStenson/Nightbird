@@ -193,7 +193,7 @@ namespace Nightbird::Vulkan
 		}
 		return VK_PRESENT_MODE_FIFO_KHR;
 	}
-
+	
 	VkExtent2D SwapChain::ChooseSwapExtent(const VkSurfaceCapabilitiesKHR& capabilities, uint32_t width, uint32_t height)
 	{
 		if (capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max())

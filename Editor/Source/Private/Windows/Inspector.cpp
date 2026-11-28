@@ -233,7 +233,10 @@ namespace Nightbird::Editor
 					}
 				}
 
-				ImGui::Button(label.c_str(), ImVec2(-1, 0));
+				float labelWidth = ImGui::CalcTextSize("-X").x + ImGui::GetStyle().ItemSpacing.x;
+				float buttonWidth = ImGui::GetContentRegionAvail().x - labelWidth;
+
+				ImGui::Button(label.c_str(), ImVec2(buttonWidth, 0));
 
 				if (ImGui::BeginDragDropTarget())
 				{
@@ -247,7 +250,7 @@ namespace Nightbird::Editor
 				}
 
 				ImGui::SameLine();
-				ImGui::Text(faceNames[i]);
+				ImGui::TextUnformatted(faceNames[i]);
 
 				ImGui::PopID();
 			}

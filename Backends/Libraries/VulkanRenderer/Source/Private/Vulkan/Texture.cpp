@@ -13,19 +13,44 @@
 
 namespace Nightbird::Vulkan
 {
+	struct FormatInfo
+	{
+		VkFormat vkFormat;
+		uint32_t bytesPerPixel;
+	};
+
+	FormatInfo GetVulkanFormatInfo(Core::TextureFormat format, bool sRGB)
+	{
+		switch (format)
+		{
+		case Core::TextureFormat::RGBA32F:
+			return { VK_FORMAT_R32G32B32A32_SFLOAT, 16 };
+		case Core::TextureFormat::RGBA8:
+		default:
+			return { sRGB ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM, 4 };
+		}
+	}
+
+	bool TextureSupported(Core::TextureFormat format)
+	{
+		if (format == Core::TextureFormat::RGBA32F || format == Core::TextureFormat::RGBA8)
+			return true;
+		
+		return false;
+	}
+
 	Texture::Texture(Device* device, const Core::Texture& texture, bool sRGB)
 		: m_Device(device)
 	{
-		switch (texture.GetFormat())
-		{
-		case Core::TextureFormat::RGBA8:
-			CreateFromTexture(texture.GetData().data(), texture.GetWidth(), texture.GetHeight(), sRGB);
-			break;
-		default:
-			Core::Log::Error("Unsupported Vulkan texture format");
-			break;
-		}
+		Core::TextureFormat format = texture.GetFormat();
 
+		if (!TextureSupported(format))
+		{
+			Core::Log::Error("Vulkan::Texture: Unsupported texture format");
+			return;
+		}
+		
+		CreateFromTexture(texture.GetData().data(), texture.GetWidth(), texture.GetHeight(), format, sRGB);
 		CreateSampler();
 	}
 
@@ -38,7 +63,15 @@ namespace Nightbird::Vulkan
 			return;
 		}
 
-		CreateFromCubemap(cubemap.GetData().data(), cubemap.GetFaceSize(), sRGB);
+		Core::TextureFormat format = cubemap.GetFormat();
+
+		if (!TextureSupported(format))
+		{
+			Core::Log::Error("Vulkan::Texture: Unsupported cubemap texture format");
+			return;
+		}
+		
+		CreateFromCubemap(cubemap.GetData().data(), cubemap.GetFaceSize(), format, sRGB);
 		CreateSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
 	}
 
@@ -63,7 +96,7 @@ namespace Nightbird::Vulkan
 		for (int i = 0; i < 6; ++i)
 			data[i * 4 + 3] = 255;
 
-		Core::Cubemap defaultCubemap(1, std::move(data));
+		Core::Cubemap defaultCubemap(1, Core::TextureFormat::RGBA8, std::move(data));
 		return Texture(device, defaultCubemap);
 	}
 
@@ -121,9 +154,10 @@ namespace Nightbird::Vulkan
 		m_Image->SetLayout(layout);
 	}
 
-	void Texture::CreateFromTexture(const uint8_t* data, uint32_t width, uint32_t height, bool sRGB)
+	void Texture::CreateFromTexture(const uint8_t* data, uint32_t width, uint32_t height, Core::TextureFormat format, bool sRGB)
 	{
-		VkDeviceSize imageSize = width * height * 4;
+		FormatInfo formatInfo = GetVulkanFormatInfo(format, sRGB);
+		VkDeviceSize imageSize = static_cast<VkDeviceSize>(width * height * formatInfo.bytesPerPixel);
 
 		Buffer stagingBuffer(m_Device, imageSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
@@ -134,7 +168,7 @@ namespace Nightbird::Vulkan
 		ImageConfig config;
 		config.width = width;
 		config.height = height;
-		config.format = sRGB ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
+		config.format = formatInfo.vkFormat;
 		config.usageFlags = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 		config.aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT;
 		m_Image = std::make_unique<Image>(m_Device, config);
@@ -144,10 +178,12 @@ namespace Nightbird::Vulkan
 		m_Image->TransitionImageLayout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	}
 
-	void Texture::CreateFromCubemap(const uint8_t* data, uint32_t faceSize, bool sRGB)
+	void Texture::CreateFromCubemap(const uint8_t* data, uint32_t faceSize, Core::TextureFormat format, bool sRGB)
 	{
-		VkDeviceSize faceBytes = faceSize * faceSize * 4;
-		VkDeviceSize totalBytes = faceBytes * 6;
+		FormatInfo formatInfo = GetVulkanFormatInfo(format, sRGB);
+
+		VkDeviceSize faceBytes = static_cast<VkDeviceSize>(faceSize * faceSize * formatInfo.bytesPerPixel);
+		VkDeviceSize totalBytes = static_cast<VkDeviceSize>(faceBytes * 6);
 
 		Buffer stagingBuffer(m_Device, totalBytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
@@ -158,7 +194,7 @@ namespace Nightbird::Vulkan
 		ImageConfig config;
 		config.width = faceSize;
 		config.height = faceSize;
-		config.format = sRGB ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
+		config.format = formatInfo.vkFormat;
 		config.usageFlags = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 		config.aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT;
 		config.arrayLayers = 6;
