@@ -40,7 +40,7 @@ namespace Nightbird::Editor
 
 			return std::make_shared<Core::Texture>(static_cast<uint32_t>(width), static_cast<uint32_t>(height), Core::TextureFormat::RGBA32F, std::move(data));
 		}
-		
+
 		unsigned char* pixels = stbi_load(assetInfo.path.string().c_str(), &width, &height, &channels, 4);
 		if (!pixels)
 		{
@@ -50,7 +50,7 @@ namespace Nightbird::Editor
 
 		std::vector<uint8_t> data(pixels, pixels + (width * height * 4));
 		stbi_image_free(pixels);
-		
+
 		return std::make_shared<Core::Texture>(static_cast<uint32_t>(width), static_cast<uint32_t>(height), Core::TextureFormat::RGBA8, std::move(data));
 	}
 }

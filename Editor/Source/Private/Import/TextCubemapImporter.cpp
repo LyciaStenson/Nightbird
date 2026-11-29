@@ -8,10 +8,24 @@
 
 #include <memory>
 #include <array>
+#include <algorithm>
+#include <vector>
 
 namespace Nightbird::Editor
 {
 	static constexpr const char* s_FaceKeys[6] = { "pos_x", "neg_x", "pos_y", "neg_y", "pos_z", "neg_z" };
+
+	static void Rotate180(std::vector<uint8_t>& data, size_t faceIndex, uint32_t faceSize, uint32_t bytesPerPixel)
+	{
+		const size_t pixelCount = size_t(faceSize) * faceSize;
+		uint8_t* face = data.data() + faceIndex * pixelCount * bytesPerPixel;
+		for (size_t i = 0; i < pixelCount / 2; ++i)
+		{
+			uint8_t* a = face + i * bytesPerPixel;
+			uint8_t* b = face + (pixelCount - 1 - i) * bytesPerPixel;
+			std::swap_ranges(a, a + bytesPerPixel, b);
+		}
+	}
 
 	bool TextCubemapImporter::SupportsExtension(const std::string& extension) const
 	{
@@ -34,7 +48,7 @@ namespace Nightbird::Editor
 		}
 
 		toml::table& document = tomlResult.table();
-		
+
 		std::string cubemapUUIDString = document["cubemap"]["uuid"].value_or(std::string{});
 		auto cubemapUUID = uuids::uuid::from_string(cubemapUUIDString);
 		if (!cubemapUUID)
@@ -60,10 +74,16 @@ namespace Nightbird::Editor
 
 		return assetInfo;
 	}
-	
+
 	CubemapReadResult TextCubemapImporter::Load(const AssetInfo& assetInfo, ImportManager* importManager)
 	{
 		CubemapReadResult result;
+
+		if (!importManager)
+		{
+			Core::Log::Error("TextCubemapImporter: ImportManager is null");
+			return result;
+		}
 
 		static constexpr const char* faceNames[6] = {"+X", "-X", "+Y", "-Y", "+Z", "-Z"};
 
@@ -99,22 +119,39 @@ namespace Nightbird::Editor
 			textures[i] = texture;
 		}
 
-		for (int i = 0; i < 6; ++i)
+		const Core::TextureFormat format = textures[0]->GetFormat();
+
+		if (Core::IsCompressed(format))
 		{
-			if (textures[i]->GetWidth() != textures[i]->GetHeight())
-			{
-				Core::Log::Error("TextCubemapImporter: Face " + std::string(faceNames[i]) + " is not square (" + std::to_string(textures[i]->GetWidth()) + "x" + std::to_string(textures[i]->GetHeight()) + ")");
-				return result;
-			}
+			Core::Log::Error("TextCubemapImporter: Compressed texture formats are not supported in: " + assetInfo.path.string());
+			return result;
 		}
 
-		uint32_t faceSize = textures[0]->GetWidth();
+		const uint32_t bytesPerPixel = Core::BytesPerPixel(format);
+		const uint32_t faceSize = textures[0]->GetWidth();
+		const size_t faceBytes = size_t(faceSize) * faceSize * bytesPerPixel;
+
 		for (int i = 1; i < 6; ++i)
 		{
-			if (textures[i]->GetWidth() != faceSize)
+			const uint32_t width = textures[i]->GetWidth();
+			const uint32_t height = textures[i]->GetHeight();
+
+			if (width != height || width != faceSize)
 			{
-				Core::Log::Error("TextCubemapImporter: Face " + std::string(faceNames[i]) + " size (" + std::to_string(textures[i]->GetWidth()) + ") does not match +X face size (" + std::to_string(faceSize) + ")");
-				return {};
+				Core::Log::Error("TextCubemapImporter: Face " + std::string(faceNames[i]) + " is " + std::to_string(width) + "x" + std::to_string(height) + ", expected " + std::to_string(faceSize) + "x" + std::to_string(faceSize));
+				return result;
+			}
+
+			if (textures[i]->GetFormat() != format)
+			{
+				Core::Log::Error("TextCubemapImporter: Face " + std::string(faceNames[i]) + " format differs from +X face in: " + assetInfo.path.string());
+				return result;
+			}
+
+			if (textures[i]->GetData().size() != faceBytes)
+			{
+				Core::Log::Error("TextCubemapImporter: Face " + std::string(faceNames[i]) + " has unexpected data size in: " + assetInfo.path.string());
+				return result;
 			}
 		}
 
@@ -126,8 +163,11 @@ namespace Nightbird::Editor
 			data.insert(data.end(), faceData.begin(), faceData.end());
 		}
 
+		Rotate180(data, 2, faceSize, bytesPerPixel); // +Y
+		Rotate180(data, 3, faceSize, bytesPerPixel); // -Y
+
 		result.uuid = assetInfo.uuid;
-		result.cubemap = std::make_shared<Core::Cubemap>(faceSize, Core::TextureFormat::RGBA32F, std::move(data));
+		result.cubemap = std::make_shared<Core::Cubemap>(faceSize, format, std::move(data));
 
 		return result;
 	}

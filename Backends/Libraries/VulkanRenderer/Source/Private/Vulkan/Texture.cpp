@@ -24,11 +24,11 @@ namespace Nightbird::Vulkan
 		switch (format)
 		{
 		case Core::TextureFormat::RGBA32F:
-			return { VK_FORMAT_R32G32B32A32_SFLOAT, 16 };
+			return { VK_FORMAT_R32G32B32A32_SFLOAT, Core::BytesPerPixel(format) };
 		case Core::TextureFormat::RGBA8:
-		default:
-			return { sRGB ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM, 4 };
+			return { sRGB ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM, Core::BytesPerPixel(format) };
 		}
+		return { sRGB ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM, Core::BytesPerPixel(format) };
 	}
 
 	bool TextureSupported(Core::TextureFormat format)
@@ -49,7 +49,7 @@ namespace Nightbird::Vulkan
 			Core::Log::Error("Vulkan::Texture: Unsupported texture format");
 			return;
 		}
-		
+
 		CreateFromTexture(texture.GetData().data(), texture.GetWidth(), texture.GetHeight(), format, sRGB);
 		CreateSampler();
 	}
@@ -70,7 +70,7 @@ namespace Nightbird::Vulkan
 			Core::Log::Error("Vulkan::Texture: Unsupported cubemap texture format");
 			return;
 		}
-		
+
 		CreateFromCubemap(cubemap.GetData().data(), cubemap.GetFaceSize(), format, sRGB);
 		CreateSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
 	}
@@ -112,6 +112,9 @@ namespace Nightbird::Vulkan
 	{
 		if (this != &other)
 		{
+			if (m_Sampler != VK_NULL_HANDLE)
+				vkDestroySampler(m_Device->GetLogical(), m_Sampler, nullptr);
+
 			m_Device = other.m_Device;
 			m_Image = std::move(other.m_Image);
 			m_Sampler = other.m_Sampler;
@@ -157,14 +160,14 @@ namespace Nightbird::Vulkan
 	void Texture::CreateFromTexture(const uint8_t* data, uint32_t width, uint32_t height, Core::TextureFormat format, bool sRGB)
 	{
 		FormatInfo formatInfo = GetVulkanFormatInfo(format, sRGB);
-		VkDeviceSize imageSize = static_cast<VkDeviceSize>(width * height * formatInfo.bytesPerPixel);
+		VkDeviceSize imageSize = static_cast<VkDeviceSize>(width) * height * formatInfo.bytesPerPixel;
 
 		Buffer stagingBuffer(m_Device, imageSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
 		void* mapped = stagingBuffer.Map();
 		memcpy(mapped, data, static_cast<size_t>(imageSize));
 		stagingBuffer.Unmap();
-		
+
 		ImageConfig config;
 		config.width = width;
 		config.height = height;
@@ -182,8 +185,8 @@ namespace Nightbird::Vulkan
 	{
 		FormatInfo formatInfo = GetVulkanFormatInfo(format, sRGB);
 
-		VkDeviceSize faceBytes = static_cast<VkDeviceSize>(faceSize * faceSize * formatInfo.bytesPerPixel);
-		VkDeviceSize totalBytes = static_cast<VkDeviceSize>(faceBytes * 6);
+		VkDeviceSize faceBytes = static_cast<VkDeviceSize>(faceSize) * faceSize * formatInfo.bytesPerPixel;
+		VkDeviceSize totalBytes = faceBytes * 6;
 
 		Buffer stagingBuffer(m_Device, totalBytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
@@ -225,7 +228,7 @@ namespace Nightbird::Vulkan
 		m_Image->TransitionImageLayout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	}
 
-	void Texture::CreateSampler(VkSamplerAddressMode adressMode)
+	void Texture::CreateSampler(VkSamplerAddressMode addressMode)
 	{
 		VkPhysicalDeviceProperties deviceProperties{};
 		vkGetPhysicalDeviceProperties(m_Device->GetPhysical(), &deviceProperties);
@@ -234,9 +237,9 @@ namespace Nightbird::Vulkan
 		samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
 		samplerInfo.magFilter = VK_FILTER_LINEAR;
 		samplerInfo.minFilter = VK_FILTER_LINEAR;
-		samplerInfo.addressModeU = adressMode;
-		samplerInfo.addressModeV = adressMode;
-		samplerInfo.addressModeW = adressMode;
+		samplerInfo.addressModeU = addressMode;
+		samplerInfo.addressModeV = addressMode;
+		samplerInfo.addressModeW = addressMode;
 		samplerInfo.anisotropyEnable = VK_TRUE;
 		samplerInfo.maxAnisotropy = deviceProperties.limits.maxSamplerAnisotropy;
 		samplerInfo.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
