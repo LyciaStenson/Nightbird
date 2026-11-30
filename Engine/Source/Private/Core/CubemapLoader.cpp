@@ -35,6 +35,9 @@ namespace Nightbird::Core
 			return nullptr;
 		}
 
+		// Texture format
+		Core::TextureFormat format = static_cast<Core::TextureFormat>(reader.ReadUInt32());
+
 		// Face size
 		uint32_t faceSize = reader.ReadUInt32();
 
@@ -43,6 +46,6 @@ namespace Nightbird::Core
 		std::vector<uint8_t> data(dataSize);
 		reader.ReadRawBytes(data.data(), dataSize);
 
-		return std::make_shared<Cubemap>(faceSize, TextureFormat::RGBA32F, std::move(data));
+		return std::make_shared<Cubemap>(faceSize, format, std::move(data));
 	}
 }

@@ -1,5 +1,7 @@
 #include "Import/TextCubemapImporter.h"
 
+#include "Import/CubemapOrientation.h"
+
 #include "Core/Cubemap.h"
 #include "Core/Texture.h"
 #include "Core/Log.h"
@@ -14,18 +16,6 @@
 namespace Nightbird::Editor
 {
 	static constexpr const char* s_FaceKeys[6] = { "pos_x", "neg_x", "pos_y", "neg_y", "pos_z", "neg_z" };
-
-	static void Rotate180(std::vector<uint8_t>& data, size_t faceIndex, uint32_t faceSize, uint32_t bytesPerPixel)
-	{
-		const size_t pixelCount = size_t(faceSize) * faceSize;
-		uint8_t* face = data.data() + faceIndex * pixelCount * bytesPerPixel;
-		for (size_t i = 0; i < pixelCount / 2; ++i)
-		{
-			uint8_t* a = face + i * bytesPerPixel;
-			uint8_t* b = face + (pixelCount - 1 - i) * bytesPerPixel;
-			std::swap_ranges(a, a + bytesPerPixel, b);
-		}
-	}
 
 	bool TextCubemapImporter::SupportsExtension(const std::string& extension) const
 	{
