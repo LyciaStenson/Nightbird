@@ -169,7 +169,7 @@ namespace Nightbird::Vulkan
 			if (framebuffer == VK_NULL_HANDLE)
 				return false;
 
-			vkResetFences(m_Device->GetLogical(), 1, &m_Sync->m_InFlightFences[m_CurrentFrame.frameIndex]);
+			//vkResetFences(m_Device->GetLogical(), 1, &m_Sync->m_InFlightFences[m_CurrentFrame.frameIndex]);
 
 			m_CurrentFrame.commandBuffer = m_Device->GetCommandBuffer(m_CurrentFrame.frameIndex);
 			vkResetCommandBuffer(m_CurrentFrame.commandBuffer, 0);
@@ -207,6 +207,9 @@ namespace Nightbird::Vulkan
 			renderPass.End(m_CurrentFrame.commandBuffer);
 			renderPass.EndCommandBuffer(m_CurrentFrame.commandBuffer);
 
+			uint32_t imageIndex = swapChainSurface.GetCurrentImageIndex();
+			VkSemaphore renderFinished = m_Sync->m_RenderFinishedSemaphores[imageIndex];
+
 			VkSubmitInfo submitInfo{};
 			submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 
@@ -218,17 +221,20 @@ namespace Nightbird::Vulkan
 			submitInfo.commandBufferCount = 1;
 			submitInfo.pCommandBuffers = &m_CurrentFrame.commandBuffer;
 
-			VkSemaphore signalSemaphores[] = { m_Sync->m_RenderFinishedSemaphores[m_CurrentFrame.frameIndex] };
+			VkSemaphore signalSemaphores[] = { renderFinished };
 			submitInfo.signalSemaphoreCount = 1;
 			submitInfo.pSignalSemaphores = signalSemaphores;
 
-			if (vkQueueSubmit(m_Device->GetGraphicsQueue(), 1, &submitInfo, m_Sync->m_InFlightFences[m_CurrentFrame.frameIndex]) != VK_SUCCESS)
+			VkFence fence = m_Sync->m_InFlightFences[m_CurrentFrame.frameIndex];
+			vkResetFences(m_Device->GetLogical(), 1, &fence);
+
+			if (vkQueueSubmit(m_Device->GetGraphicsQueue(), 1, &submitInfo, fence) != VK_SUCCESS)
 			{
-				Core::Log::Error("Failed to submit draw command buffer");
+				Core::Log::Error("Vulkan::Renderer: Failed to submit draw command buffer");
 				return;
 			}
 
-			swapChainSurface.Present(m_Sync->m_RenderFinishedSemaphores[m_CurrentFrame.frameIndex]);
+			swapChainSurface.Present(renderFinished);
 
 			m_CurrentFrame.frameIndex = (m_CurrentFrame.frameIndex + 1) % Config::MAX_FRAMES_IN_FLIGHT;
 		}
@@ -398,12 +404,15 @@ namespace Nightbird::Vulkan
 
 	void Renderer::CreateDescriptorPool()
 	{
-		std::array<VkDescriptorPoolSize, 2> poolSizes{};
+		std::array<VkDescriptorPoolSize, 3> poolSizes{};
 		poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 		poolSizes[0].descriptorCount = 10000;
 
 		poolSizes[1].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 		poolSizes[1].descriptorCount = 10000;
+
+		poolSizes[2].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+		poolSizes[2].descriptorCount = 100;
 
 		VkDescriptorPoolCreateInfo poolInfo{};
 		poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;

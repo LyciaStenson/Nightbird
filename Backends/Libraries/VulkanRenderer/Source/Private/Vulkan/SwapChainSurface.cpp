@@ -18,6 +18,7 @@ namespace Nightbird::Vulkan
 	{
 		CreateRenderPass();
 		CreateFramebuffers();
+		m_Sync.CreateRenderFinishedSemaphores(m_SwapChain.GetImageCount());
 	}
 
 	SwapChainSurface::~SwapChainSurface()
@@ -108,12 +109,13 @@ namespace Nightbird::Vulkan
 
 	void SwapChainSurface::Resize(uint32_t width, uint32_t height)
 	{
-		if (width == m_SwapChain.m_Extent.width && height == m_SwapChain.m_Extent.height)
+		if (width == 0 || height == 0)
 			return;
 
 		m_SwapChain.Recreate(m_RenderPass->Get(), width, height);
 		CreateFramebuffers();
 		m_Sync.CreateSyncObjects();
+		m_Sync.CreateRenderFinishedSemaphores(m_SwapChain.GetImageCount());
 
 		m_NeedsResize = false;
 	}

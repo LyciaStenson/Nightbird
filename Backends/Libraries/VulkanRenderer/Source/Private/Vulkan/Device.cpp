@@ -180,16 +180,6 @@ namespace Nightbird::Vulkan
 		createInfo.enabledExtensionCount = static_cast<uint32_t>(Config::deviceExtensions.size());
 		createInfo.ppEnabledExtensionNames = Config::deviceExtensions.data();
 
-		if (Config::enableValidationLayers)
-		{
-			createInfo.enabledLayerCount = static_cast<uint32_t>(Config::validationLayers.size());
-			createInfo.ppEnabledLayerNames = Config::validationLayers.data();
-		}
-		else
-		{
-			createInfo.enabledLayerCount = 0;
-		}
-
 		if (vkCreateDevice(m_PhysicalDevice, &createInfo, nullptr, &m_LogicalDevice) != VK_SUCCESS)
 		{
 			Core::Log::Error("Failed to create logical device");

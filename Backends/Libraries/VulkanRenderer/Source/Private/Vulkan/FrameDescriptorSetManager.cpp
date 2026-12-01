@@ -162,7 +162,7 @@ namespace Nightbird::Vulkan
 			ambientLightInfo.buffer = m_AmbientLightBuffers[i].Get();
 			ambientLightInfo.offset = 0;
 			ambientLightInfo.range = sizeof(AmbientLightData);
-			
+
 			std::array<VkWriteDescriptorSet, 6> descriptorWrites{};
 			descriptorWrites[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 			descriptorWrites[0].dstSet = m_DescriptorSets[i];
@@ -211,7 +211,7 @@ namespace Nightbird::Vulkan
 			descriptorWrites[5].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 			descriptorWrites[5].descriptorCount = 1;
 			descriptorWrites[5].pBufferInfo = &ambientLightInfo;
-			
+
 			vkUpdateDescriptorSets(logicalDevice, static_cast<uint32_t>(descriptorWrites.size()), descriptorWrites.data(), 0, nullptr);
 		}
 	}

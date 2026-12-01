@@ -13,6 +13,8 @@ namespace Nightbird::Vulkan
 		~Sync();
 
 		void CreateSyncObjects();
+		void CreateRenderFinishedSemaphores(uint32_t imageCount);
+		void DestroyRenderFinishedSemaphores();
 		void CleanupSyncObjects();
 
 		std::vector<VkSemaphore> m_ImageAvailableSemaphores;

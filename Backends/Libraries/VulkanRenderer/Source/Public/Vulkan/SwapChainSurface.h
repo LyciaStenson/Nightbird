@@ -32,6 +32,8 @@ namespace Nightbird::Vulkan
 
 		VkFramebuffer AcquireFramebuffer(VkSemaphore imageAvailableSemaphore);
 		void Present(VkSemaphore renderFinishedSemaphore);
+
+		uint32_t GetCurrentImageIndex() const { return m_CurrentImageIndex; }
 		
 		uint32_t GetWidth() const override;
 		uint32_t GetHeight() const override;
