@@ -44,16 +44,19 @@ namespace Nightbird::Vulkan
 			&m_CurrentImageIndex
 		);
 
-		if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
+		if (result == VK_ERROR_OUT_OF_DATE_KHR)
 		{
 			m_NeedsResize = true;
 			return VK_NULL_HANDLE;
 		}
-		else if (result != VK_SUCCESS)
+		else if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
 		{
-			Core::Log::Error("Failed to acquire swap chain image");
+			Core::Log::Error("Vulkan::SwapChainSurface: Failed to acquire swap chain image");
 			return VK_NULL_HANDLE;
 		}
+
+		if (result == VK_SUBOPTIMAL_KHR)
+			m_NeedsResize = true;
 
 		return m_Framebuffers[m_CurrentImageIndex];
 	}

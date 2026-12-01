@@ -169,8 +169,6 @@ namespace Nightbird::Vulkan
 			if (framebuffer == VK_NULL_HANDLE)
 				return false;
 
-			//vkResetFences(m_Device->GetLogical(), 1, &m_Sync->m_InFlightFences[m_CurrentFrame.frameIndex]);
-
 			m_CurrentFrame.commandBuffer = m_Device->GetCommandBuffer(m_CurrentFrame.frameIndex);
 			vkResetCommandBuffer(m_CurrentFrame.commandBuffer, 0);
 
@@ -355,12 +353,12 @@ namespace Nightbird::Vulkan
 		for (const auto* renderable : opaqueRenderables)
 			DrawRenderable(commandBuffer, *renderable, m_OpaquePipeline.get(), frameIndex);
 
+		m_SkyboxPipeline->Bind(commandBuffer);
+		DrawSkybox(commandBuffer, frameIndex);
+
 		m_TransparentPipeline->Bind(commandBuffer);
 		for (const auto* renderable : transparentRenderables)
 			DrawRenderable(commandBuffer, *renderable, m_TransparentPipeline.get(), frameIndex);
-
-		m_SkyboxPipeline->Bind(commandBuffer);
-		DrawSkybox(commandBuffer, frameIndex);
 	}
 
 	void Renderer::DrawRenderable(VkCommandBuffer commandBuffer, const Core::Renderable& renderable, Pipeline* currentPipeline, uint32_t frameIndex)

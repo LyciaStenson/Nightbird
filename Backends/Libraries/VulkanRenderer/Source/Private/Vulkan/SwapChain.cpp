@@ -6,7 +6,8 @@
 #include "Vulkan/ImageUtils.h"
 #include "Vulkan/SwapChainUtils.h"
 
-#include <iostream>
+#include "Core/Log.h"
+
 #include <algorithm>
 #include <vector>
 #include <array>
@@ -115,7 +116,7 @@ namespace Nightbird::Vulkan
 
 		if (vkCreateSwapchainKHR(logicalDevice, &createInfo, nullptr, &m_SwapChain) != VK_SUCCESS)
 		{
-			std::cerr << "Failed to create swap chain" << std::endl;
+			Core::Log::Error("Vulkan::SwapChain: Failed to create swap chain");
 			return;
 		}
 
@@ -158,9 +159,6 @@ namespace Nightbird::Vulkan
 	
 	void SwapChain::Recreate(VkRenderPass renderPass, uint32_t width, uint32_t height)
 	{
-		if (width == m_Extent.width && height == m_Extent.height)
-			return;
-		
 		vkDeviceWaitIdle(m_Device->GetLogical());
 
 		CleanupSwapChain();
