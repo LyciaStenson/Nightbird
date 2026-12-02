@@ -15,6 +15,14 @@ NB_REFLECT_NO_FIELDS(Nightbird::Editor::SceneViewWindow, NB_PARENT(Nightbird::Ed
 
 namespace Nightbird::Editor
 {
+	namespace
+	{
+		constexpr float kGamepadLookSpeed = 2.5f;
+
+		constexpr float kMinMovementSpeed = 1.0f;
+		constexpr float kMaxMovementSpeed = 30.0f;
+	}
+
 	SceneViewWindow::SceneViewWindow(EditorContext& context, bool open)
 		: ViewWindow(context, "Scene View", open)
 	{
@@ -32,6 +40,7 @@ namespace Nightbird::Editor
 		static bool firstFrame = true;
 
 		auto& inputSystem = m_Context.GetEngine().GetInputSystem();
+		const float deltaTime = m_Context.GetEngine().GetDeltaTime();
 
 		if (ImGui::IsWindowHovered() && inputSystem.WasPressed(Input::Digital::Mouse_Right))
 		{
@@ -42,57 +51,90 @@ namespace Nightbird::Editor
 		if (inputSystem.WasReleased(Input::Digital::Mouse_Right))
 			rightMouseHeld = false;
 
-		if (rightMouseHeld && inputSystem.IsDown(Input::Digital::Mouse_Right))
+		const bool mouseAndKeyboardActive = rightMouseHeld && inputSystem.IsDown(Input::Digital::Mouse_Right);
+
+		glm::vec3 move(0.0f);
+		float yawDelta = 0.0f;
+		float pitchDelta = 0.0f;
+		float speedChange = 0.0f;
+
+		if (mouseAndKeyboardActive)
 		{
+			ImVec2 mousePos = ImGui::GetMousePos();
+
 			if (firstFrame)
 			{
-				ImVec2 mousePos = ImGui::GetMousePos();
 				m_LastX = mousePos.x;
 				m_LastY = mousePos.y;
 				firstFrame = false;
 			}
 
-			float mouseWheel = inputSystem.GetAxis1D(Input::Analog1D::Mouse_Wheel);
-			m_MovementSpeed += mouseWheel;
-			m_MovementSpeed = glm::clamp(m_MovementSpeed, 1.0f, 30.0f);
-			
-			glm::vec3 forward = m_Camera->m_Transform.rotation * glm::vec3(0.0f, 0.0f, -1.0f);
-			glm::vec3 right = m_Camera->m_Transform.rotation * glm::vec3(1.0f, 0.0f, 0.0f);
-			glm::vec3 up = m_Camera->m_Transform.rotation * glm::vec3(0.0f, 1.0f, 0.0f);
+			speedChange += inputSystem.GetAxis1D(Input::Analog1D::Mouse_Wheel);
 
-			glm::vec3 movementDir(0.0f);
+			if (inputSystem.IsDown(Input::Digital::Key_W))
+				move.z += 1.0f;
+			if (inputSystem.IsDown(Input::Digital::Key_S))
+				move.z -= 1.0f;
+			if (inputSystem.IsDown(Input::Digital::Key_D))
+				move.x += 1.0f;
+			if (inputSystem.IsDown(Input::Digital::Key_A))
+				move.x -= 1.0f;
+			if (inputSystem.IsDown(Input::Digital::Key_E))
+				move.y += 1.0f;
+			if (inputSystem.IsDown(Input::Digital::Key_Q))
+				move.y -= 1.0f;
 
-			if (inputSystem.IsDown(Input::Digital::Key_W) || inputSystem.IsDown(Input::Digital::Pad_Up))
-				movementDir += forward;
-			if (inputSystem.IsDown(Input::Digital::Key_S) || inputSystem.IsDown(Input::Digital::Pad_Down))
-				movementDir -= forward;
-			if (inputSystem.IsDown(Input::Digital::Key_D) || inputSystem.IsDown(Input::Digital::Pad_Right))
-				movementDir += right;
-			if (inputSystem.IsDown(Input::Digital::Key_A) || inputSystem.IsDown(Input::Digital::Pad_Left))
-				movementDir -= right;
-			if (inputSystem.IsDown(Input::Digital::Key_E) || inputSystem.IsDown(Input::Digital::Pad_A))
-				movementDir += up;
-			if (inputSystem.IsDown(Input::Digital::Key_Q) || inputSystem.IsDown(Input::Digital::Pad_B))
-				movementDir -= up;
-
-			m_Camera->m_Transform.position += movementDir * m_MovementSpeed * m_Context.GetEngine().GetDeltaTime();
-
-			ImVec2 mousePos = ImGui::GetMousePos();
 			float deltaX = m_LastX - mousePos.x;
 			float deltaY = m_LastY - mousePos.y;
 
 			m_LastX = mousePos.x;
 			m_LastY = mousePos.y;
 
-			float yawDelta = deltaX * m_LookSensitivity;
-			float pitchDelta = deltaY * m_LookSensitivity;
+			yawDelta += deltaX * m_LookSensitivity;
+			pitchDelta += deltaY * m_LookSensitivity;
+		}
+		
+		{
+			const glm::vec2 leftStick = inputSystem.GetAxis2D(Input::Analog2D::Pad_LeftStick);
+			const glm::vec2 rightStick = inputSystem.GetAxis2D(Input::Analog2D::Pad_RightStick);
+			
+			const float leftTrigger = inputSystem.GetAxis1D(Input::Analog1D::Pad_LeftTrigger);
+			const float rightTrigger = inputSystem.GetAxis1D(Input::Analog1D::Pad_RightTrigger);
+			
+			move.x += leftStick.x;
+			move.z += leftStick.y;
+			move.y += rightTrigger - leftTrigger;
+			
+			yawDelta -= rightStick.x * kGamepadLookSpeed * deltaTime;
+			pitchDelta += rightStick.y * kGamepadLookSpeed * deltaTime;
+			
+			if (inputSystem.WasPressed(Input::Digital::Pad_R1))
+				speedChange += 1.0f;
+			if (inputSystem.WasPressed(Input::Digital::Pad_L1))
+				speedChange -= 1.0f;
+		}
+		
+		m_MovementSpeed = glm::clamp(m_MovementSpeed + speedChange, kMinMovementSpeed, kMaxMovementSpeed);
+		
+		if (glm::length(move) > 1.0f)
+			move = glm::normalize(move);
+		
+		const glm::quat rotation = m_Camera->m_Transform.rotation;
+		glm::vec3 forward = rotation * glm::vec3(0.0f, 0.0f, -1.0f);
+		glm::vec3 right = rotation * glm::vec3(1.0f, 0.0f, 0.0f);
+		glm::vec3 up = rotation * glm::vec3(0.0f, 1.0f, 0.0f);
 
+		const glm::vec3 worldMove = right * move.x + up * move.y + forward * move.z;
+		m_Camera->m_Transform.position += worldMove * m_MovementSpeed * deltaTime;
+
+		if (yawDelta != 0.0f || pitchDelta != 0.0f)
+		{
 			glm::quat pitchQuat = glm::angleAxis(pitchDelta, right);
 			glm::quat yawQuat = glm::angleAxis(yawDelta, glm::vec3(0.0f, 1.0f, 0.0f));
 
-			m_Camera->m_Transform.rotation = glm::normalize(yawQuat * pitchQuat * m_Camera->m_Transform.rotation);
+			m_Camera->m_Transform.rotation = glm::normalize(yawQuat * pitchQuat * rotation);
 		}
-
+		
 		ViewWindow::OnRender();
 	}
 }

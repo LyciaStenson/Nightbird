@@ -1,27 +1,135 @@
 #include "Glfw/InputProvider.h"
 
+#include <unordered_map>
+
 namespace Nightbird::Glfw
 {
+	namespace
+	{
+		struct Binding
+		{
+			int glfw;
+			Input::Digital input;
+		};
+
+		constexpr Binding kKeys[] =
+		{
+			{ GLFW_KEY_SPACE,			Input::Digital::Key_Space },
+			{ GLFW_KEY_ENTER,			Input::Digital::Key_Enter },
+			{ GLFW_KEY_ESCAPE,			Input::Digital::Key_Escape },
+			{ GLFW_KEY_LEFT,			Input::Digital::Key_Left },
+			{ GLFW_KEY_RIGHT,			Input::Digital::Key_Right },
+			{ GLFW_KEY_UP,				Input::Digital::Key_Up },
+			{ GLFW_KEY_DOWN,			Input::Digital::Key_Down },
+			{ GLFW_KEY_LEFT_SHIFT,		Input::Digital::Key_Shift },
+			{ GLFW_KEY_LEFT_CONTROL,	Input::Digital::Key_Ctrl },
+			{ GLFW_KEY_LEFT_ALT,		Input::Digital::Key_Alt }
+		};
+
+		constexpr Binding kMouseButtons[] =
+		{
+			{ GLFW_MOUSE_BUTTON_LEFT,	Input::Digital::Mouse_Left },
+			{ GLFW_MOUSE_BUTTON_RIGHT,	Input::Digital::Mouse_Right },
+			{ GLFW_MOUSE_BUTTON_MIDDLE,	Input::Digital::Mouse_Middle }
+		};
+
+		constexpr Binding kPadButtons[] =
+		{
+			{ GLFW_GAMEPAD_BUTTON_A,			Input::Digital::Pad_A },
+			{ GLFW_GAMEPAD_BUTTON_B,			Input::Digital::Pad_B },
+			{ GLFW_GAMEPAD_BUTTON_X,			Input::Digital::Pad_X },
+			{ GLFW_GAMEPAD_BUTTON_Y,			Input::Digital::Pad_Y },
+			{ GLFW_GAMEPAD_BUTTON_LEFT_BUMPER,	Input::Digital::Pad_L1 },
+			{ GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER,	Input::Digital::Pad_R1 },
+			{ GLFW_GAMEPAD_BUTTON_LEFT_THUMB,	Input::Digital::Pad_L3 },
+			{ GLFW_GAMEPAD_BUTTON_RIGHT_THUMB,	Input::Digital::Pad_R3 },
+			{ GLFW_GAMEPAD_BUTTON_START,		Input::Digital::Pad_Start },
+			{ GLFW_GAMEPAD_BUTTON_BACK,			Input::Digital::Pad_Back },
+			{ GLFW_GAMEPAD_BUTTON_GUIDE,		Input::Digital::Pad_Home },
+			{ GLFW_GAMEPAD_BUTTON_DPAD_UP,		Input::Digital::Pad_Up },
+			{ GLFW_GAMEPAD_BUTTON_DPAD_DOWN,	Input::Digital::Pad_Down },
+			{ GLFW_GAMEPAD_BUTTON_DPAD_LEFT,	Input::Digital::Pad_Left },
+			{ GLFW_GAMEPAD_BUTTON_DPAD_RIGHT,	Input::Digital::Pad_Right },
+		};
+
+		constexpr float kStickDeadzone = 0.15f;
+		constexpr float kTriggerPressThreshold = 0.5f;
+
+		Input::Digital Offset(Input::Digital base, int n)
+		{
+			return static_cast<Input::Digital>(static_cast<uint16_t>(base) + n);
+		}
+
+		void UpdateDigital(Input::State& state, Input::Digital input, bool isDown)
+		{
+			if (input == Input::Digital::COUNT)
+				return;
+
+			const size_t i = static_cast<size_t>(input);
+			const bool wasDown = state.down[i];
+
+			state.down[i] = isDown;
+			state.pressed[i] = isDown && !wasDown;
+			state.released[i] = !isDown && wasDown;
+		}
+
+		glm::vec2 ApplyDeadzone(glm::vec2 vec, float deadzone)
+		{
+			const float len = glm::length(vec);
+			if (len < deadzone)
+				return { 0.0f, 0.0f };
+
+			const float scaled = glm::min((len - deadzone) / (1.0f - deadzone), 1.0f);
+			return vec * (scaled / len);
+		}
+
+		std::unordered_map<GLFWwindow*, InputProvider*>& Instances()
+		{
+			static std::unordered_map<GLFWwindow*, InputProvider*> instances;
+			return instances;
+		}
+	}
+
 	InputProvider::InputProvider(GLFWwindow* window)
 		: m_Window(window)
 	{
-		glfwSetWindowUserPointer(window, this);
+		Instances()[window] = this;
+		m_PrevScrollCallback = glfwSetScrollCallback(window, &InputProvider::ScrollCallback);
 
-		glfwSetScrollCallback(
-			window,
-			[](GLFWwindow* window, double xoffset, double yoffset)
-			{
-				auto* self = static_cast<InputProvider*>(glfwGetWindowUserPointer(window));
-				self->m_ScrollDelta += static_cast<float>(yoffset);
-			}
-		);
+		//glfwSetWindowUserPointer(window, this);
+
+		//glfwSetScrollCallback(
+			//window,
+			//[](GLFWwindow* window, double xoffset, double yoffset)
+			//{
+				//auto* self = static_cast<InputProvider*>(glfwGetWindowUserPointer(window));
+				//self->m_ScrollDelta += static_cast<float>(yoffset);
+			//}
+		//);
+	}
+
+	InputProvider::~InputProvider()
+	{
+		glfwSetScrollCallback(m_Window, m_PrevScrollCallback);
+		Instances().erase(m_Window);
+	}
+
+	void InputProvider::ScrollCallback(GLFWwindow* window, double xoffset, double yoffset)
+	{
+		auto& instances = Instances();
+		auto it = instances.find(window);
+		if (it == instances.end())
+			return;
+
+		InputProvider* self = it->second;
+		self->m_ScrollDelta = static_cast<float>(yoffset);
+
+		if (self->m_PrevScrollCallback)
+			self->m_PrevScrollCallback(window, xoffset, yoffset);
 	}
 
 	void InputProvider::Poll(Input::State& state)
 	{
-		state.pressed.fill(false);
-		state.released.fill(false);
-
 		PollKeyboard(state);
 		PollMouse(state);
 		PollGamepad(state);
@@ -29,215 +137,57 @@ namespace Nightbird::Glfw
 
 	void InputProvider::PollKeyboard(Input::State& state)
 	{
-		static const int glfwKeys[] = {
-			GLFW_KEY_SPACE, GLFW_KEY_ENTER, GLFW_KEY_ESCAPE,
-			GLFW_KEY_A, GLFW_KEY_B, GLFW_KEY_C, GLFW_KEY_D, GLFW_KEY_E,
-			GLFW_KEY_F, GLFW_KEY_G, GLFW_KEY_H, GLFW_KEY_I, GLFW_KEY_J,
-			GLFW_KEY_K, GLFW_KEY_L, GLFW_KEY_M, GLFW_KEY_N, GLFW_KEY_O,
-			GLFW_KEY_P, GLFW_KEY_Q, GLFW_KEY_R, GLFW_KEY_S, GLFW_KEY_T,
-			GLFW_KEY_U, GLFW_KEY_V, GLFW_KEY_W, GLFW_KEY_X, GLFW_KEY_Y,
-			GLFW_KEY_Z
-		};
+		for (const auto& [glfwKey, input] : kKeys)
+			UpdateDigital(state, input, glfwGetKey(m_Window, glfwKey) == GLFW_PRESS);
 
-		for (int glfwKey : glfwKeys)
-		{
-			Input::Digital key = ResolveGlfwKey(glfwKey);
-			bool isDown = glfwGetKey(m_Window, glfwKey) == GLFW_PRESS;
-			bool wasDown = state.down[static_cast<size_t>(key)];
+		for (int i = 0; i < 26; ++i)
+			UpdateDigital(state, Offset(Input::Digital::Key_A, i), glfwGetKey(m_Window, GLFW_KEY_A + i) == GLFW_PRESS);
 
-			state.down[static_cast<size_t>(key)] = isDown;
-
-			if (isDown && !wasDown)
-				state.pressed[static_cast<size_t>(key)] = true;
-			else if (!isDown && wasDown)
-				state.released[static_cast<size_t>(key)] = true;
-		}
+		for (int i = 0; i < 10; ++i)
+			UpdateDigital(state, Offset(Input::Digital::Key_0, i), glfwGetKey(m_Window, GLFW_KEY_0 + i) == GLFW_PRESS);
 	}
 	
 	void InputProvider::PollMouse(Input::State& state)
 	{
-		struct MouseButtonPair
-		{
-			int glfwButton;
-			Input::Digital input;
-		};
-
-		static constexpr MouseButtonPair buttons[] =
-		{
-			{ GLFW_MOUSE_BUTTON_LEFT, Input::Digital::Mouse_Left },
-			{ GLFW_MOUSE_BUTTON_RIGHT, Input::Digital::Mouse_Right },
-			{ GLFW_MOUSE_BUTTON_MIDDLE, Input::Digital::Mouse_Middle }
-		};
-
-		for (const auto& [glfwButton, input] : buttons)
-		{
-			bool isDown = glfwGetMouseButton(m_Window, glfwButton) == GLFW_PRESS;
-
-			size_t index = static_cast<size_t>(input);
-
-			bool wasDown = state.down[index];
-
-			state.down[index] = isDown;
-
-			if (isDown && !wasDown)
-				state.pressed[index] = true;
-			else if (!isDown && wasDown)
-				state.released[index] = true;
-		}
-
+		for (const auto& [glfwButton, input] : kMouseButtons)
+			UpdateDigital(state, input, glfwGetMouseButton(m_Window, glfwButton) == GLFW_PRESS);
+		
 		state.axes1D[static_cast<size_t>(Input::Analog1D::Mouse_Wheel)] = m_ScrollDelta;
 		m_ScrollDelta = 0.0f;
 
 		double x, y;
 		glfwGetCursorPos(m_Window, &x, &y);
+		const glm::vec2 position{ static_cast<float>(x), static_cast<float>(y) };
 
-		state.axes2D[static_cast<size_t>(Input::Analog2D::Mouse_Move)] =
-		{
-			static_cast<float>(x), static_cast<float>(y)
-		};
+		const glm::vec2 delta = m_HasLastCursor ? position - m_LastCursor : glm::vec2{ 0.0f };
+		m_LastCursor = position;
+		m_HasLastCursor = true;
+		
+		state.axes2D[static_cast<size_t>(Input::Analog2D::Mouse_Position)] = position;
+		state.axes2D[static_cast<size_t>(Input::Analog2D::Mouse_Delta)] = delta;
 	}
 	
 	void InputProvider::PollGamepad(Input::State& state)
 	{
-		if (!glfwJoystickIsGamepad(GLFW_JOYSTICK_1))
-			return;
-
-		GLFWgamepadstate gamepadState;
-		if (!glfwGetGamepadState(GLFW_JOYSTICK_1, &gamepadState))
-			return;
+		GLFWgamepadstate pad{};
+		const bool connected = glfwJoystickIsGamepad(GLFW_JOYSTICK_1) && glfwGetGamepadState(GLFW_JOYSTICK_1, &pad);
 		
-		static const int glfwButtons[] = {
-			GLFW_GAMEPAD_BUTTON_A, GLFW_GAMEPAD_BUTTON_B,
-			GLFW_GAMEPAD_BUTTON_X, GLFW_GAMEPAD_BUTTON_Y,
-			GLFW_GAMEPAD_BUTTON_LEFT_BUMPER, GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER,
-			GLFW_GAMEPAD_BUTTON_LEFT_THUMB, GLFW_GAMEPAD_BUTTON_RIGHT_THUMB,
-			GLFW_GAMEPAD_BUTTON_START, GLFW_GAMEPAD_BUTTON_BACK,
-			GLFW_GAMEPAD_BUTTON_GUIDE,
-			GLFW_GAMEPAD_BUTTON_DPAD_UP, GLFW_GAMEPAD_BUTTON_DPAD_DOWN,
-			GLFW_GAMEPAD_BUTTON_DPAD_LEFT, GLFW_GAMEPAD_BUTTON_DPAD_RIGHT
-		};
+		for (const auto& [glfwButton, input] : kPadButtons)
+			UpdateDigital(state, input, connected && pad.buttons[glfwButton] == GLFW_PRESS);
+		
+		const float leftTrigger = connected ? (pad.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] + 1.0f) * 0.5f : 0.0f;
+		const float rightTrigger = connected ? (pad.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] + 1.0f) * 0.5f : 0.0f;
+		
+		state.axes1D[static_cast<size_t>(Input::Analog1D::Pad_LeftTrigger)] = leftTrigger;
+		state.axes1D[static_cast<size_t>(Input::Analog1D::Pad_RightTrigger)] = rightTrigger;
 
-		for (int glfwButton : glfwButtons)
-		{
-			Input::Digital button = ResolveGlfwButton(glfwButton);
-			bool isDown = gamepadState.buttons[glfwButton] == GLFW_PRESS;
-			bool wasDown = state.down[static_cast<size_t>(button)];
+		UpdateDigital(state, Input::Digital::Pad_L2, leftTrigger > kTriggerPressThreshold);
+		UpdateDigital(state, Input::Digital::Pad_R2, rightTrigger > kTriggerPressThreshold);
 
-			state.down[static_cast<size_t>(button)] = isDown;
+		const glm::vec2 left{ pad.axes[GLFW_GAMEPAD_AXIS_LEFT_X], -pad.axes[GLFW_GAMEPAD_AXIS_LEFT_Y] };
+		const glm::vec2 right{ pad.axes[GLFW_GAMEPAD_AXIS_RIGHT_X], -pad.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y] };
 
-			if (isDown && !wasDown)
-				state.pressed[static_cast<size_t>(button)] = true;
-			else if (!isDown && wasDown)
-				state.released[static_cast<size_t>(button)] = true;
-		}
-
-		state.axes2D[static_cast<size_t>(Input::Analog2D::Pad_LeftStick)] = { gamepadState.axes[GLFW_GAMEPAD_AXIS_LEFT_X], gamepadState.axes[GLFW_GAMEPAD_AXIS_LEFT_Y] };
-		state.axes2D[static_cast<size_t>(Input::Analog2D::Pad_RightStick)] = { gamepadState.axes[GLFW_GAMEPAD_AXIS_RIGHT_X], gamepadState.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y] };
-	}
-
-	Input::Digital InputProvider::ResolveGlfwKey(int glfwKey)
-	{
-		switch (glfwKey)
-		{
-			case GLFW_KEY_SPACE:
-				return Input::Digital::Key_Space;
-			case GLFW_KEY_ENTER:
-				return Input::Digital::Key_Enter;
-			case GLFW_KEY_ESCAPE:
-				return Input::Digital::Key_Escape;
-			case GLFW_KEY_A:
-				return Input::Digital::Key_A;
-			case GLFW_KEY_B:
-				return Input::Digital::Key_B;
-			case GLFW_KEY_C:
-				return Input::Digital::Key_C;
-			case GLFW_KEY_D:
-				return Input::Digital::Key_D;
-			case GLFW_KEY_E:
-				return Input::Digital::Key_E;
-			case GLFW_KEY_F:
-				return Input::Digital::Key_F;
-			case GLFW_KEY_G:
-				return Input::Digital::Key_G;
-			case GLFW_KEY_H:
-				return Input::Digital::Key_H;
-			case GLFW_KEY_I:
-				return Input::Digital::Key_I;
-			case GLFW_KEY_J:
-				return Input::Digital::Key_J;
-			case GLFW_KEY_K:
-				return Input::Digital::Key_K;
-			case GLFW_KEY_L:
-				return Input::Digital::Key_L;
-			case GLFW_KEY_M:
-				return Input::Digital::Key_M;
-			case GLFW_KEY_N:
-				return Input::Digital::Key_N;
-			case GLFW_KEY_O:
-				return Input::Digital::Key_O;
-			case GLFW_KEY_P:
-				return Input::Digital::Key_P;
-			case GLFW_KEY_Q:
-				return Input::Digital::Key_Q;
-			case GLFW_KEY_R:
-				return Input::Digital::Key_R;
-			case GLFW_KEY_S:
-				return Input::Digital::Key_S;
-			case GLFW_KEY_T:
-				return Input::Digital::Key_T;
-			case GLFW_KEY_U:
-				return Input::Digital::Key_U;
-			case GLFW_KEY_V:
-				return Input::Digital::Key_V;
-			case GLFW_KEY_W:
-				return Input::Digital::Key_W;
-			case GLFW_KEY_X:
-				return Input::Digital::Key_X;
-			case GLFW_KEY_Y:
-				return Input::Digital::Key_Y;
-			case GLFW_KEY_Z:
-				return Input::Digital::Key_Z;
-			default:
-				return Input::Digital::COUNT;
-		}
-	}
-
-	Input::Digital InputProvider::ResolveGlfwButton(int glfwButton)
-	{
-		switch (glfwButton)
-		{
-		case GLFW_GAMEPAD_BUTTON_A:
-			return Input::Digital::Pad_A;
-		case GLFW_GAMEPAD_BUTTON_B:
-			return Input::Digital::Pad_B;
-		case GLFW_GAMEPAD_BUTTON_X:
-			return Input::Digital::Pad_X;
-		case GLFW_GAMEPAD_BUTTON_Y:
-			return Input::Digital::Pad_Y;
-		case GLFW_GAMEPAD_BUTTON_LEFT_BUMPER:
-			return Input::Digital::Pad_L;
-		case GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER:
-			return Input::Digital::Pad_R;
-		case GLFW_GAMEPAD_BUTTON_LEFT_THUMB:
-			return Input::Digital::Pad_ZL;
-		case GLFW_GAMEPAD_BUTTON_RIGHT_THUMB:
-			return Input::Digital::Pad_ZR;
-		case GLFW_GAMEPAD_BUTTON_START:
-			return Input::Digital::Pad_Start;
-		case GLFW_GAMEPAD_BUTTON_BACK:
-			return Input::Digital::Pad_Back;
-		case GLFW_GAMEPAD_BUTTON_GUIDE:
-			return Input::Digital::Pad_Home;
-		case GLFW_GAMEPAD_BUTTON_DPAD_UP:
-			return Input::Digital::Pad_Up;
-		case GLFW_GAMEPAD_BUTTON_DPAD_DOWN:
-			return Input::Digital::Pad_Down;
-		case GLFW_GAMEPAD_BUTTON_DPAD_LEFT:
-			return Input::Digital::Pad_Left;
-		case GLFW_GAMEPAD_BUTTON_DPAD_RIGHT:
-			return Input::Digital::Pad_Right;
-		default:
-			return Input::Digital::COUNT;
-		}
+		state.axes2D[static_cast<size_t>(Input::Analog2D::Pad_LeftStick)] = ApplyDeadzone(left, kStickDeadzone);
+		state.axes2D[static_cast<size_t>(Input::Analog2D::Pad_RightStick)] = ApplyDeadzone(right, kStickDeadzone);
 	}
 }
