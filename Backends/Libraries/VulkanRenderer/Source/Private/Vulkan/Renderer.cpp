@@ -79,9 +79,16 @@ namespace Nightbird::Vulkan
 		opaqueConfig.vertexLayout = VertexLayout::CreatePbrVertexLayout();
 		m_OpaquePipeline = std::make_unique<Pipeline>(m_Device.get(), &renderPass, opaqueConfig);
 
+		PipelineConfig blendOpaqueConfig = opaqueConfig;
+		blendOpaqueConfig.alphaPass = 1;
+		blendOpaqueConfig.cullMode = VK_CULL_MODE_NONE;
+		m_BlendOpaquePipeline = std::make_unique<Pipeline>(m_Device.get(), &renderPass, blendOpaqueConfig);
+
 		PipelineConfig transparentConfig = opaqueConfig;
 		transparentConfig.depthWriteEnable = false;
 		transparentConfig.blendEnable = true;
+		transparentConfig.alphaPass = 2;
+		transparentConfig.cullMode = VK_CULL_MODE_NONE;
 		m_TransparentPipeline = std::make_unique<Pipeline>(m_Device.get(), &renderPass, transparentConfig);
 
 		PipelineConfig skyboxConfig;
@@ -111,6 +118,7 @@ namespace Nightbird::Vulkan
 		m_TransformPool.reset();
 
 		m_OpaquePipeline.reset();
+		m_BlendOpaquePipeline.reset();
 		m_TransparentPipeline.reset();
 		m_SkyboxPipeline.reset();
 
@@ -352,6 +360,10 @@ namespace Nightbird::Vulkan
 		m_OpaquePipeline->Bind(commandBuffer);
 		for (const auto* renderable : opaqueRenderables)
 			DrawRenderable(commandBuffer, *renderable, m_OpaquePipeline.get(), frameIndex);
+
+		m_BlendOpaquePipeline->Bind(commandBuffer);
+		for (const auto* renderable : transparentRenderables)
+			DrawRenderable(commandBuffer, *renderable, m_BlendOpaquePipeline.get(), frameIndex);
 
 		m_SkyboxPipeline->Bind(commandBuffer);
 		DrawSkybox(commandBuffer, frameIndex);

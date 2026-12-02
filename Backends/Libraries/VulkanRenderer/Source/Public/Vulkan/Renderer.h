@@ -86,6 +86,7 @@ namespace Nightbird::Vulkan
 		std::unique_ptr<FrameDescriptorSetManager> m_FrameDescriptorSetManager;
 		
 		std::unique_ptr<Pipeline> m_OpaquePipeline;
+		std::unique_ptr<Pipeline> m_BlendOpaquePipeline;
 		std::unique_ptr<Pipeline> m_TransparentPipeline;
 		std::unique_ptr<Pipeline> m_SkyboxPipeline;
 

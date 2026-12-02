@@ -31,11 +31,25 @@ namespace Nightbird::Vulkan
 		Shader vertShader(m_Device->GetLogical(), config.vertexShaderName, VK_SHADER_STAGE_VERTEX_BIT);
 		Shader fragShader(m_Device->GetLogical(), config.fragShaderName, VK_SHADER_STAGE_FRAGMENT_BIT);
 
+		int32_t alphaPassValue = config.alphaPass;
+
+		VkSpecializationMapEntry specEntry{};
+		specEntry.constantID = 0;
+		specEntry.offset = 0;
+		specEntry.size = sizeof(int32_t);
+		
+		VkSpecializationInfo specInfo{};
+		specInfo.mapEntryCount = 1;
+		specInfo.pMapEntries = &specEntry;
+		specInfo.dataSize = sizeof(int32_t);
+		specInfo.pData = &alphaPassValue;
+
 		VkPipelineShaderStageCreateInfo shaderStages[] =
 		{
 			vertShader.GetStageCreateInfo(),
 			fragShader.GetStageCreateInfo()
 		};
+		shaderStages[1].pSpecializationInfo = &specInfo;
 		
 		VkPipelineVertexInputStateCreateInfo vertexInputInfo{};
 		vertexInputInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;

@@ -1,5 +1,8 @@
 #version 450
 
+layout(constant_id = 0) const int ALPHA_PASS = 0;
+const float ALPHA_THRESHOLD = 0.9;
+
 layout(set = 0, binding = 0) uniform CameraUBO
 {
 	mat4 view;
@@ -65,12 +68,20 @@ layout(location = 0) out vec4 outColor;
 void main()
 {
 	vec4 baseColor = texture(baseColorSampler, fragBaseColorTexCoord) * factorsUBO.baseColor;
+
+	if (ALPHA_PASS == 1 && baseColor.a < ALPHA_THRESHOLD)
+		discard;
+	if (ALPHA_PASS == 2 && baseColor.a >= ALPHA_THRESHOLD)
+		discard;
+
 	vec4 metallicRoughness = texture(metallicRoughnessSampler, fragMetallicRoughnessTexCoord);
 	float metallic = metallicRoughness.b * factorsUBO.metallicRoughness.b;
 	float roughness = metallicRoughness.g * factorsUBO.metallicRoughness.g;
 
 	//vec3 normal = texture(normalSampler, fragNormalTexCoord).rgb;
 	vec3 normal = normalize(fragNormal);
+	if (!gl_FrontFacing)
+		normal = -normal;
 
 	vec3 color = ambientLight.colorIntensity.rgb * ambientLight.colorIntensity.a * baseColor.rgb;
 

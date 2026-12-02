@@ -22,6 +22,7 @@ namespace Nightbird::Vulkan
 		VkCompareOp depthCompareOp = VK_COMPARE_OP_LESS;
 		VkCullModeFlags cullMode = VK_CULL_MODE_BACK_BIT;
 		bool blendEnable = false;
+		int32_t alphaPass = 0; // 0 = opaque, 1 = blend solid, 2 = blend translucent
 		VertexLayout vertexLayout;
 	};
 
